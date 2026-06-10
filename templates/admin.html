@@ -1,0 +1,314 @@
+{% extends 'base.html' %}
+
+{% block title %}Superadmin Sozlamalari - Elektron Ish Yuritish{% endblock %}
+
+{% block content %}
+<div class="header-bar">
+    <div class="page-title">
+        <h1>Superadmin Sozlamalari</h1>
+        <p>Tizim foydalanuvchilari, bo'limlar, audit log va zaxira boshqaruvi. Tizimda faqat bitta superadmin mavjud.</p>
+    </div>
+
+    <div style="display:flex; gap:10px; align-items:center; flex-wrap: wrap;">
+        <div class="badge badge-bekor_qilindi" style="padding: 10px 14px; font-size: 12px;">Yagona superadmin: {{ superadmin.username if superadmin else 'aniqlanmagan' }}</div>
+        <a href="{{ url_for('backup_db') }}" class="btn btn-success">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
+                <polyline points="7 10 12 15 17 10"></polyline>
+                <line x1="12" y1="15" x2="12" y2="3"></line>
+            </svg>
+            Bazani zaxira nusxalash
+        </a>
+    </div>
+</div>
+
+<div class="dashboard-grid">
+    <div class="glass-card">
+        <div class="glass-card-title">
+            <span>Foydalanuvchilar</span>
+            <button class="btn btn-primary btn-sm" data-toggle="modal" data-target="#createUserModal">
+                Yangi foydalanuvchi
+            </button>
+        </div>
+
+        <div style="margin-bottom: 14px; color: var(--text-secondary); font-size: 13px;">
+            <strong style="color:#fff;">Qoidalar:</strong> superadmin yagona. Uni o'chirish yoki rolini almashtirish mumkin emas. Faqat parolini yangilash mumkin.
+        </div>
+
+        <div class="table-responsive">
+            <table>
+                <thead>
+                    <tr>
+                        <th>Login</th>
+                        <th>To'liq ismi</th>
+                        <th>Bo'lim</th>
+                        <th>Roli</th>
+                        <th style="text-align: right;">Amallar</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for user in users %}
+                    <tr>
+                        <td style="font-weight: 700; color: var(--primary);">{{ user.username }}</td>
+                        <td>{{ user.full_name }}</td>
+                        <td style="color: var(--text-secondary);">{{ user.department.name if user.department else '-' }}</td>
+                        <td>
+                            {% if user.role == 'admin' %}
+                                <span class="badge badge-bekor_qilindi">superadmin</span>
+                            {% elif user.role == 'manager' %}
+                                <span class="badge badge-warning">manager</span>
+                            {% elif user.role == 'staff' %}
+                                <span class="badge badge-info">staff</span>
+                            {% elif user.role == 'warehouse' %}
+                                <span class="badge badge-bajarildi">warehouse</span>
+                            {% else %}
+                                <span class="badge badge-yangi">user</span>
+                            {% endif %}
+                        </td>
+                        <td style="text-align: right;">
+                            <div style="display: flex; gap: 8px; justify-content: flex-end; flex-wrap: wrap;">
+                                {% if user.role == 'admin' %}
+                                    <button class="btn btn-secondary btn-sm" data-toggle="modal" data-target="#changePassModal" data-asset-id="{{ user.id }}" data-asset-name="{{ user.full_name }}" data-user-role="{{ user.role }}">
+                                        Superadmin paroli
+                                    </button>
+                                {% else %}
+                                    <button class="btn btn-secondary btn-sm" data-toggle="modal" data-target="#changeRoleModal" data-asset-id="{{ user.id }}" data-asset-name="{{ user.full_name }}" data-asset-status="{{ user.role }}" data-department-id="{{ user.department_id or '' }}" data-user-role="{{ user.role }}">
+                                        Tahrirlash
+                                    </button>
+                                    <button class="btn btn-secondary btn-sm" data-toggle="modal" data-target="#changePassModal" data-asset-id="{{ user.id }}" data-asset-name="{{ user.full_name }}" data-user-role="{{ user.role }}">
+                                        Parol
+                                    </button>
+                                    <button class="btn btn-danger btn-sm" data-toggle="modal" data-target="#deleteUserModal" data-asset-id="{{ user.id }}" data-asset-name="{{ user.full_name }}" data-user-role="{{ user.role }}">
+                                        O'chirish
+                                    </button>
+                                {% endif %}
+                            </div>
+                        </td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    </div>
+
+    <div class="glass-card">
+        <div class="glass-card-title">
+            <span>Bo'limlar</span>
+            <button class="btn btn-primary btn-sm" data-toggle="modal" data-target="#createDeptModal">
+                Yangi bo'lim
+            </button>
+        </div>
+
+        <div class="table-responsive">
+            <table>
+                <thead>
+                    <tr>
+                        <th>ID</th>
+                        <th>Bo'lim nomi</th>
+                        <th>Foydalanuvchilar</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for dept in departments %}
+                    <tr>
+                        <td>{{ dept.id }}</td>
+                        <td style="font-weight: 600; color: #fff;">{{ dept.name }}</td>
+                        <td style="color: var(--primary);">{{ dept.users|length }} ta</td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    </div>
+</div>
+
+<div class="dashboard-grid">
+    <div class="glass-card" style="grid-column: span 2;">
+        <div class="glass-card-title">Audit Log</div>
+        <div class="form-group" style="margin-bottom: 15px;">
+            <input type="text" class="form-control" data-filter-table="auditTable" placeholder="Loglarni qidirish..." style="padding: 8px 12px; font-size: 13px;">
+        </div>
+
+        <div class="table-responsive" style="max-height: 420px; overflow-y: auto;">
+            <table id="auditTable" style="font-size: 13px;">
+                <thead>
+                    <tr>
+                        <th>Xodim</th>
+                        <th>Amal</th>
+                        <th>Obyekt</th>
+                        <th>Batafsil</th>
+                        <th>Vaqt</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for log in audit_logs %}
+                    <tr>
+                        <td style="font-weight: 600;">{{ log.user.username if log.user else 'Tizim' }}</td>
+                        <td><span style="color: var(--warning);">{{ log.action }}</span></td>
+                        <td>{{ log.target }}</td>
+                        <td style="color: var(--text-secondary);">{{ log.details }}</td>
+                        <td style="color: var(--text-secondary); font-size: 11px;">{{ log.timestamp.strftime('%d.%m.%Y %H:%M:%S') }}</td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    </div>
+</div>
+
+<div class="modal-backdrop" id="createUserModal">
+    <div class="modal-content">
+        <button class="modal-close" data-close="modal">×</button>
+        <h2 style="margin-bottom: 20px;">Yangi foydalanuvchi qo'shish</h2>
+        <form action="{{ url_for('admin') }}" method="POST">
+            <input type="hidden" name="_csrf_token" value="{{ csrf_token() }}">
+            <input type="hidden" name="action" value="create_user">
+
+            <div class="form-group">
+                <label class="form-label">Login</label>
+                <input type="text" name="username" class="form-control" placeholder="Masalan: elyor_n" required>
+            </div>
+
+            <div class="form-group">
+                <label class="form-label">To'liq ism</label>
+                <input type="text" name="full_name" class="form-control" placeholder="Masalan: Nazarov Elyor" required>
+            </div>
+
+            <div class="form-group">
+                <label class="form-label">Parol</label>
+                <input type="password" name="password" class="form-control" placeholder="Kamida 8 ta belgi" required>
+            </div>
+
+            <div class="form-group">
+                <label class="form-label">Roli</label>
+                <select name="role" required>
+                    <option value="user">Oddiy foydalanuvchi</option>
+                    <option value="staff">Mas'ul xodim</option>
+                    <option value="warehouse">Sklad mas'uli</option>
+                    <option value="manager">Bo'lim boshlig'i</option>
+                </select>
+            </div>
+
+            <div class="form-group">
+                <label class="form-label">Bo'limi</label>
+                <select name="department_id">
+                    <option value="">-- Tanlang (IT xodimlari uchun ixtiyoriy) --</option>
+                    {% for dept in departments %}
+                    <option value="{{ dept.id }}">{{ dept.name }}</option>
+                    {% endfor %}
+                </select>
+            </div>
+
+            <div style="display: flex; gap: 10px; justify-content: flex-end; margin-top: 20px;">
+                <button type="button" class="btn btn-secondary" data-close="modal">Bekor qilish</button>
+                <button type="submit" class="btn btn-primary">Saqlash</button>
+            </div>
+        </form>
+    </div>
+</div>
+
+<div class="modal-backdrop" id="createDeptModal">
+    <div class="modal-content">
+        <button class="modal-close" data-close="modal">×</button>
+        <h2 style="margin-bottom: 20px;">Yangi bo'lim yaratish</h2>
+        <form action="{{ url_for('admin') }}" method="POST">
+            <input type="hidden" name="_csrf_token" value="{{ csrf_token() }}">
+            <input type="hidden" name="action" value="create_department">
+
+            <div class="form-group">
+                <label class="form-label">Bo'lim nomi</label>
+                <input type="text" name="name" class="form-control" placeholder="Masalan: Moliya, Yuridik" required>
+            </div>
+
+            <div style="display: flex; gap: 10px; justify-content: flex-end; margin-top: 20px;">
+                <button type="button" class="btn btn-secondary" data-close="modal">Bekor qilish</button>
+                <button type="submit" class="btn btn-primary">Yaratish</button>
+            </div>
+        </form>
+    </div>
+</div>
+
+<div class="modal-backdrop" id="changeRoleModal">
+    <div class="modal-content">
+        <button class="modal-close" data-close="modal">×</button>
+        <h2 style="margin-bottom: 10px;">Foydalanuvchi ma'lumotlari</h2>
+        <p style="color: var(--text-secondary); margin-bottom: 20px; font-size: 14px;">Foydalanuvchi: <strong class="modal-asset-name" style="color: #fff;"></strong></p>
+        <div data-superadmin-note style="display:none; margin-bottom: 16px; color: var(--warning); font-size: 13px;">Superadmin ma'lumotlari tahrirlanmaydi.</div>
+
+        <form action="{{ url_for('admin') }}" method="POST">
+            <input type="hidden" name="_csrf_token" value="{{ csrf_token() }}">
+            <input type="hidden" name="action" value="change_role">
+            <input type="hidden" name="user_id">
+
+            <div class="form-group">
+                <label class="form-label">Roli</label>
+                <select name="role" required>
+                    <option value="user">Oddiy foydalanuvchi</option>
+                    <option value="staff">Mas'ul xodim</option>
+                    <option value="warehouse">Sklad mas'uli</option>
+                    <option value="manager">Bo'lim boshlig'i</option>
+                </select>
+            </div>
+
+            <div class="form-group">
+                <label class="form-label">Bo'limi</label>
+                <select name="department_id">
+                    <option value="">-- Tanlang (IT xodimlari uchun ixtiyoriy) --</option>
+                    {% for dept in departments %}
+                    <option value="{{ dept.id }}">{{ dept.name }}</option>
+                    {% endfor %}
+                </select>
+            </div>
+
+            <div style="display: flex; gap: 10px; justify-content: flex-end; margin-top: 20px;">
+                <button type="button" class="btn btn-secondary" data-close="modal">Bekor qilish</button>
+                <button type="submit" class="btn btn-success">Saqlash</button>
+            </div>
+        </form>
+    </div>
+</div>
+
+<div class="modal-backdrop" id="changePassModal">
+    <div class="modal-content">
+        <button class="modal-close" data-close="modal">×</button>
+        <h2 style="margin-bottom: 10px;">Parolni yangilash</h2>
+        <p style="color: var(--text-secondary); margin-bottom: 20px; font-size: 14px;">Foydalanuvchi: <strong class="modal-asset-name" style="color: #fff;"></strong></p>
+
+        <form action="{{ url_for('admin') }}" method="POST">
+            <input type="hidden" name="_csrf_token" value="{{ csrf_token() }}">
+            <input type="hidden" name="action" value="change_password">
+            <input type="hidden" name="user_id">
+
+            <div class="form-group">
+                <label class="form-label">Yangi parol</label>
+                <input type="password" name="password" class="form-control" placeholder="Kamida 8 ta belgi" required>
+            </div>
+
+            <div style="display: flex; gap: 10px; justify-content: flex-end; margin-top: 20px;">
+                <button type="button" class="btn btn-secondary" data-close="modal">Yopish</button>
+                <button type="submit" class="btn btn-success">Saqlash</button>
+            </div>
+        </form>
+    </div>
+</div>
+
+<div class="modal-backdrop" id="deleteUserModal">
+    <div class="modal-content">
+        <button class="modal-close" data-close="modal">×</button>
+        <h2 style="margin-bottom: 10px;">Foydalanuvchini o'chirish</h2>
+        <p style="color: var(--text-secondary); margin-bottom: 20px; font-size: 14px;">Haqiqatan ham <strong class="modal-asset-name" style="color: #fff;"></strong> foydalanuvchisini o'chirmoqchimisiz?</p>
+        <p style="color: var(--warning); margin-bottom: 18px; font-size: 13px;">Agar foydalanuvchi zayavkalar, sklad tranzaksiyalari yoki audit loglar bilan bog'langan bo'lsa, tizim uni o'chirishga ruxsat bermaydi.</p>
+
+        <form action="{{ url_for('admin') }}" method="POST">
+            <input type="hidden" name="_csrf_token" value="{{ csrf_token() }}">
+            <input type="hidden" name="action" value="delete_user">
+            <input type="hidden" name="user_id">
+
+            <div style="display: flex; gap: 10px; justify-content: flex-end; margin-top: 20px;">
+                <button type="button" class="btn btn-secondary" data-close="modal">Bekor qilish</button>
+                <button type="submit" class="btn btn-danger">O'chirish</button>
+            </div>
+        </form>
+    </div>
+</div>
+{% endblock %}

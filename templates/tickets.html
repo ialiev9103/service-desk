@@ -1,0 +1,417 @@
+{% extends 'base.html' %}
+
+{% block title %}Zayavkalar - Elektron Ish Yuritish{% endblock %}
+
+{% block content %}
+<div class="header-bar">
+    <div class="page-title">
+        <h1>Zayavkalar (Ariza va vazifalar jurnali)</h1>
+        {% if is_external %}
+        <p>Sizning bo'limingiz tomonidan yuborilgan arizalar va ularning bajarilish holatlari</p>
+        {% else %}
+        <p>Barcha bo'limlardan kelgan texnik nosozlik arizalari va bajarilayotgan ta'mirlash ishlari</p>
+        {% endif %}
+    </div>
+    
+    {% if session.get('role') in ['user', 'admin', 'manager'] %}
+    <button class="btn btn-primary" data-toggle="modal" data-target="#createTicketModal">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+            <line x1="12" y1="5" x2="12" y2="19"></line>
+            <line x1="5" y1="12" x2="19" y2="12"></line>
+        </svg>
+        Yangi Zayavka Yaratish
+    </button>
+    {% endif %}
+</div>
+
+<!-- Search and filters -->
+<div class="glass-card" style="padding: 18px 24px; margin-bottom: 25px;">
+    <div class="filter-bar">
+        <form action="{{ url_for('tickets') }}" method="GET">
+            <div class="search-input-wrapper">
+                <input type="text" name="search" class="form-control" placeholder="Texnika nomi yoki muammo bo'yicha qidirish..." value="{{ search }}">
+            </div>
+            
+            <div style="min-width: 160px;">
+                <select name="status" onchange="this.form.submit()">
+                    <option value="">Barcha holatlar</option>
+                    <option value="yangi" {% if status_filter == 'yangi' %}selected{% endif %}>Yangi</option>
+                    <option value="biriktirilgan" {% if status_filter == 'biriktirilgan' %}selected{% endif %}>Biriktirilgan</option>
+                    <option value="jarayonda" {% if status_filter == 'jarayonda' %}selected{% endif %}>Jarayonda</option>
+                    <option value="bajarildi" {% if status_filter == 'bajarildi' %}selected{% endif %}>Bajarildi (Kutishda)</option>
+                    <option value="tasdiqlandi" {% if status_filter == 'tasdiqlandi' %}selected{% endif %}>Tasdiqlandi (Yakunlangan)</option>
+                    <option value="ishchi_holatda_emas" {% if status_filter == 'ishchi_holatda_emas' %}selected{% endif %}>Ishchi holatda emas (Rad etilgan)</option>
+                    <option value="bekor_qilindi" {% if status_filter == 'bekor_qilindi' %}selected{% endif %}>Bekor qilindi</option>
+                </select>
+            </div>
+            
+            <button type="submit" class="btn btn-secondary">Filtrlash</button>
+            {% if search or status_filter %}
+            <a href="{{ url_for('tickets') }}" class="btn btn-secondary" style="background: rgba(248, 113, 113, 0.1); color: var(--danger); border-color: rgba(248, 113, 113, 0.2);">
+                Tozalash
+            </a>
+            {% endif %}
+        </form>
+    </div>
+</div>
+
+<!-- Tickets list -->
+<div class="glass-card">
+    <div class="table-responsive">
+        <table id="ticketsTable">
+            <thead>
+                <tr>
+                    <th>Texnika Nomi & Bo'lim</th>
+                    <th>Muammo & Sana</th>
+                    <th>Mas'ul & Tur</th>
+                    <th>Harakat natijasi & Qismlar</th>
+                    <th>Holati</th>
+                    <th style="text-align: right; min-width: 150px;">Amallar</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for ticket in tickets %}
+                <tr>
+                    <td style="font-weight: 600; vertical-align: top;">
+                        <span style="font-size: 15px; color: #fff; display: block; margin-bottom: 4px;">{{ ticket.equipment_name }}</span>
+                        <span style="font-size: 11px; color: var(--primary); background: rgba(56, 189, 248, 0.1); padding: 2px 6px; border-radius: 4px; font-weight: normal;">
+                            {{ ticket.created_by.department.name if ticket.created_by.department else 'R va AT bo\'limi' }}
+                        </span>
+                        {% if ticket.is_overdue() %}
+                        <div class="overdue-alert" title="Ish bajarilishi 5 kundan oshib ketgan!">
+                            ⚠️ Muddati o'tgan
+                        </div>
+                        {% endif %}
+                    </td>
+                    <td style="vertical-align: top; max-width: 250px;">
+                        <div style="font-size: 12px; color: var(--text-secondary); margin-bottom: 4px;">
+                            Sana: <strong>{{ ticket.issue_date.strftime('%d.%m.%Y') }}</strong>
+                        </div>
+                        <div style="font-size: 13px; line-height: 1.4;">{{ ticket.description }}</div>
+                        {% if ticket.file_path %}
+                        <div style="margin-top: 8px;">
+                            <a href="{{ url_for('uploaded_file', filename=ticket.file_path) }}" target="_blank" style="color: var(--primary); font-size: 12px; text-decoration: none; display: inline-flex; align-items: center; gap: 4px;">
+                                📁 Biriktirilgan fayl / rasm
+                            </a>
+                        </div>
+                        {% endif %}
+                    </td>
+                    <td style="vertical-align: top;">
+                        <div style="font-weight: 500; font-size: 13px;">
+                            {{ ticket.assigned_to.full_name if ticket.assigned_to else "Biriktirilmagan" }}
+                        </div>
+                        {% if ticket.maintenance_type %}
+                        <div style="font-size: 11px; color: var(--info); background: rgba(129, 140, 248, 0.1); display: inline-block; padding: 2px 6px; border-radius: 4px; margin-top: 5px;">
+                            {{ ticket.maintenance_type }}
+                        </div>
+                        {% endif %}
+                    </td>
+                    <td style="vertical-align: top; font-size: 13px;">
+                        {% if ticket.replaced_parts %}
+                        <div style="margin-bottom: 6px;">
+                            <span style="color: var(--text-secondary); font-size: 11px; display:block;">Almashtirilgan qismlar:</span>
+                            <strong style="color: #fff;">{{ ticket.replaced_parts }}</strong>
+                        </div>
+                        {% endif %}
+                        {% if ticket.result %}
+                        <div>
+                            <span style="color: var(--text-secondary); font-size: 11px; display:block;">Natija:</span>
+                            {{ ticket.result }}
+                        </div>
+                        {% endif %}
+                        {% if ticket.done_date %}
+                        <div style="color: var(--success); font-size: 11px; margin-top: 4px;">
+                            Bajarildi (IT): {{ ticket.done_date.strftime('%d.%m.%Y') }}
+                        </div>
+                        {% endif %}
+                        {% if ticket.comment %}
+                        <div style="font-style: italic; color: var(--text-secondary); margin-top: 5px; background: rgba(255,255,255,0.02); padding: 4px 8px; border-radius: 4px;">
+                            Izoh: "{{ ticket.comment }}"
+                        </div>
+                        {% endif %}
+                    </td>
+                    <td style="vertical-align: top;">
+                        <span class="badge badge-{{ ticket.status }}">
+                            {% if ticket.status == 'bajarildi' %}
+                                kutilmoqda
+                            {% else %}
+                                {{ ticket.status }}
+                            {% endif %}
+                        </span>
+                    </td>
+                    <td style="vertical-align: top; text-align: right;">
+                        <div style="display: flex; gap: 8px; justify-content: flex-end; align-items: center;">
+                            <!-- Locked Ticket Notification -->
+                            {% if ticket.status in ['tasdiqlandi', 'bekor_qilindi'] %}
+                            <span style="font-size: 12px; color: var(--text-secondary); font-style: italic;">🔒 Yopilgan</span>
+                            
+                            <!-- Bajarildi waiting state checks -->
+                            {% elif ticket.status == 'bajarildi' %}
+                                {% if is_external and ticket.created_by_id == session.get('user_id') %}
+                                <!-- Department User confirming completed ticket -->
+                                <button class="btn btn-success btn-sm" data-toggle="modal" data-target="#updateTicketModal" 
+                                        data-ticket-id="{{ ticket.id }}" 
+                                        data-ticket-eq="{{ ticket.equipment_name }}"
+                                        data-ticket-status="{{ ticket.status }}"
+                                        data-ticket-desc="{{ ticket.description }}">
+                                    Tasdiqlash / Rad etish
+                                </button>
+                                {% else %}
+                                <!-- IT staff cannot change status now -->
+                                <span style="font-size: 12px; color: var(--warning); font-style: italic;">Tasdiq kutilmoqda</span>
+                                {% endif %}
+                                
+                            {% else %}
+                                <!-- Normal Active tickets actions -->
+                                <!-- 1. Redirect / Assign (Manager/Admin only, R&IT side) -->
+                                {% if not is_external and session.get('role') in ['admin', 'manager'] %}
+                                <button class="btn btn-secondary btn-sm" data-toggle="modal" data-target="#assignTicketModal" data-ticket-id="{{ ticket.id }}" data-ticket-eq="{{ ticket.equipment_name }}">
+                                    Yo'naltirish
+                                </button>
+                                {% endif %}
+                                
+                                <!-- 2. Update status (Staff assigned, or Admin, or Owner for cancellation) -->
+                                {% if (is_external and ticket.created_by_id == session.get('user_id')) 
+                                    or (not is_external and (session.get('role') in ['admin', 'manager'] or ticket.assigned_to_id == session.get('user_id'))) %}
+                                <button class="btn btn-primary btn-sm" data-toggle="modal" data-target="#updateTicketModal" 
+                                        data-ticket-id="{{ ticket.id }}" 
+                                        data-ticket-eq="{{ ticket.equipment_name }}"
+                                        data-ticket-status="{{ ticket.status }}"
+                                        data-ticket-desc="{{ ticket.description }}">
+                                    Yangilash
+                                </button>
+                                {% endif %}
+                            {% endif %}
+                        </div>
+                    </td>
+                </tr>
+                {% else %}
+                <tr>
+                    <td colspan="6" style="text-align: center; color: var(--text-secondary); padding: 40px;">
+                        Arizalar topilmadi.
+                    </td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</div>
+
+<!-- MODALS -->
+
+<!-- 1. Create Ticket Modal -->
+<div class="modal-backdrop" id="createTicketModal">
+    <div class="modal-content">
+        <button class="modal-close" data-close="modal">×</button>
+        <h2 style="margin-bottom: 20px;">Yangi zayavka (ariza) yuborish</h2>
+        <form action="{{ url_for('tickets') }}" method="POST" enctype="multipart/form-data">
+            <input type="hidden" name="_csrf_token" value="{{ csrf_token() }}">
+            <div class="form-group">
+                <label class="form-label">Texnika / Qurilma Nomi</label>
+                <input type="text" name="equipment_name" class="form-control" placeholder="Masalan: Buxgalteriya printeri, Canon LBP2900" required>
+            </div>
+            
+            <div class="form-group">
+                <label class="form-label">Nosozlik sanasi</label>
+                <input type="date" name="issue_date" class="form-control" value="{{ now.strftime('%Y-%m-%d') }}" required>
+            </div>
+            
+            <div class="form-group">
+                <label class="form-label">Muammo tavsifi</label>
+                <textarea name="description" rows="4" class="form-control" placeholder="Muammoning to'liq tavsifini yozing..." required></textarea>
+            </div>
+            
+            <div class="form-group">
+                <label class="form-label">Rasm yoki Hujjat ilova qilish (Rasm/Fayl)</label>
+                <input type="file" name="file" class="form-control" style="padding: 8px 12px;">
+            </div>
+            
+            <div style="display: flex; gap: 10px; justify-content: flex-end; margin-top: 20px;">
+                <button type="button" class="btn btn-secondary" data-close="modal">Bekor qilish</button>
+                <button type="submit" class="btn btn-primary">Yuborish</button>
+            </div>
+        </form>
+    </div>
+</div>
+
+<!-- 2. Assign Ticket Modal (Only IT) -->
+{% if not is_external %}
+<div class="modal-backdrop" id="assignTicketModal">
+    <div class="modal-content">
+        <button class="modal-close" data-close="modal">×</button>
+        <h2 style="margin-bottom: 10px;">Zayavkani IT xodimiga yo'naltirish</h2>
+        <p style="color: var(--text-secondary); margin-bottom: 20px; font-size: 14px;">
+            Ariza: <strong class="modal-ticket-eq" style="color: #fff;"></strong>
+        </p>
+        
+        <form id="assignForm" action="" method="POST">
+            <input type="hidden" name="_csrf_token" value="{{ csrf_token() }}">
+            <input type="hidden" name="ticket_id" id="assignTicketId">
+            <div class="form-group">
+                <label class="form-label">Xodimni (mas'ul) tanlang</label>
+                <select name="staff_id" required>
+                    <option value="">-- Tanlang --</option>
+                    {% for staff in staff_members %}
+                    <option value="{{ staff.id }}">{{ staff.full_name }}</option>
+                    {% endfor %}
+                </select>
+            </div>
+            
+            <div style="display: flex; gap: 10px; justify-content: flex-end; margin-top: 20px;">
+                <button type="button" class="btn btn-secondary" data-close="modal">Yopish</button>
+                <button type="submit" class="btn btn-primary" onclick="submitAssignForm(event)">Yo'naltirish</button>
+            </div>
+        </form>
+    </div>
+</div>
+{% endif %}
+
+<!-- 3. Update Ticket Modal -->
+<div class="modal-backdrop" id="updateTicketModal">
+    <div class="modal-content" style="max-width: 600px;">
+        <button class="modal-close" data-close="modal">×</button>
+        <h2 style="margin-bottom: 10px;">Zayavkani yangilash</h2>
+        <p style="color: var(--text-secondary); margin-bottom: 20px; font-size: 14px;">
+            Ariza: <strong class="modal-ticket-eq" style="color: #fff;"></strong>
+        </p>
+        
+        <form action="" method="POST" enctype="multipart/form-data">
+            <input type="hidden" name="_csrf_token" value="{{ csrf_token() }}">
+            <input type="hidden" name="ticket_id">
+            
+            <div class="form-group">
+                <label class="form-label">Ish holati (Status)</label>
+                <select name="status" id="modalStatusSelect" required>
+                    <!-- Options populated dynamically in JS below -->
+                </select>
+            </div>
+            
+            {% if not is_external and session.get('role') in ['admin', 'manager', 'staff'] %}
+            <div id="itOnlyFields">
+                <div class="form-group">
+                    <label class="form-label">Ta'mir turi</label>
+                    <select name="maintenance_type">
+                        <option value="">-- Tanlang --</option>
+                        <option value="Profilaktika">Profilaktika (Tozalash, Sozlash)</option>
+                        <option value="Kichik ta'mir">Kichik ta'mir</option>
+                        <option value="Jiddiy ta'mir">Jiddiy ta'mir (Qismlarni almashtirish bilan)</option>
+                        <option value="Dasturiy xizmat">Dasturiy ta'minot (OS o'rnatish, virus tozalash)</option>
+                    </select>
+                </div>
+                
+                <div style="background: rgba(56, 189, 248, 0.05); border: 1px solid var(--primary-glow); padding: 15px; border-radius: 8px; margin-bottom: 18px;">
+                    <h4 style="color: var(--primary); font-size: 13px; font-weight: 600; margin-bottom: 10px; text-transform: uppercase;">
+                        Skladdan ehtiyot qism ishlatish (Avtomatik kamayadi)
+                    </h4>
+                    <div style="display: grid; grid-template-columns: 2fr 1fr; gap: 12px;">
+                        <div class="form-group" style="margin-bottom: 0;">
+                            <label class="form-label" style="font-size: 11px;">Ehtiyot qism</label>
+                            <select name="use_warehouse_item">
+                                <option value="">-- Ishlatilmagan --</option>
+                                {% for item in warehouse_items %}
+                                <option value="{{ item.id }}">{{ item.name }} (Qoldiq: {{ item.quantity }} {{ item.unit }})</option>
+                                {% endfor %}
+                            </select>
+                        </div>
+                        <div class="form-group" style="margin-bottom: 0;">
+                            <label class="form-label" style="font-size: 11px;">Soni</label>
+                            <input type="number" step="any" name="use_warehouse_qty" class="form-control" placeholder="Miqdori" min="0">
+                        </div>
+                    </div>
+                </div>
+                
+                <div class="form-group">
+                    <label class="form-label">Qo'lda kiritiladigan ehtiyot qismlar (skladdan tashqari)</label>
+                    <input type="text" name="replaced_parts" class="form-control" placeholder="Masalan: Monitor platasi">
+                </div>
+                
+                <div class="form-group">
+                    <label class="form-label">Ta'mir natijasi</label>
+                    <textarea name="result" rows="2" class="form-control" placeholder="Bajarilgan ish natijasi batafsil..."></textarea>
+                </div>
+            </div>
+            {% endif %}
+            
+            <div class="form-group">
+                <label class="form-label" id="commentLabel">Izoh qo'shish (Majburiy)</label>
+                <textarea name="comment" rows="2" class="form-control" placeholder="Bajarilgan ish natijasi yuzasidan izoh qoldiring..." required></textarea>
+            </div>
+            
+            <div class="form-group">
+                <label class="form-label">Fayl yoki Rasm biriktirish</label>
+                <input type="file" name="file" class="form-control" style="padding: 8px 12px;">
+            </div>
+            
+            <div style="display: flex; gap: 10px; justify-content: flex-end; margin-top: 20px;">
+                <button type="button" class="btn btn-secondary" data-close="modal">Yopish</button>
+                <button type="submit" class="btn btn-success">Saqlash</button>
+            </div>
+        </form>
+    </div>
+</div>
+
+<script>
+    function submitAssignForm(e) {
+        e.preventDefault();
+        const modal = document.getElementById('assignTicketModal');
+        const ticketId = modal.querySelector('input[name="ticket_id"]').value;
+        const form = document.getElementById('assignForm');
+        form.action = `/tickets/assign/${ticketId}`;
+        form.submit();
+    }
+
+    // Dynamic Options population inside Update Modal based on status & role
+    document.addEventListener('DOMContentLoaded', function() {
+        const modal = document.getElementById('updateTicketModal');
+        const select = document.getElementById('modalStatusSelect');
+        const isExternal = {{ 'true' if is_external else 'false' }};
+        
+        const triggers = document.querySelectorAll('[data-target="#updateTicketModal"]');
+        triggers.forEach(trig => {
+            trig.addEventListener('click', function() {
+                const ticketStatus = this.getAttribute('data-ticket-status');
+                
+                // Clear selection options
+                select.innerHTML = '';
+                
+                if (ticketStatus === 'bajarildi') {
+                    if (isExternal) {
+                        // External department user confirms completed task
+                        select.innerHTML = `
+                            <option value="tasdiqlandi">Tasdiqlash (Bajarildi)</option>
+                            <option value="ishchi_holatda_emas">Rad etish (Ishchi holatda emas)</option>
+                        `;
+                        document.getElementById('commentLabel').textContent = "Tasdiqlash / Rad etish sababi (Izoh) *";
+                        modal.querySelector('textarea[name="comment"]').required = true;
+                    } else {
+                        // IT staff (cannot edit but if they open it)
+                        select.innerHTML = `<option value="bajarildi">Bajarildi (Kutishda)</option>`;
+                    }
+                } else {
+                    if (isExternal) {
+                        // External user can only cancel open tickets
+                        select.innerHTML = `
+                            <option value="${ticketStatus}">${ticketStatus}</option>
+                            <option value="bekor_qilindi">Bekor qilish</option>
+                        `;
+                        document.getElementById('commentLabel').textContent = "Izoh qo'shish (Ixtiyoriy)";
+                        modal.querySelector('textarea[name="comment"]').required = false;
+                    } else {
+                        // IT staff can edit open tickets and set to completed (bajarildi)
+                        select.innerHTML = `
+                            <option value="yangi">Yangi</option>
+                            <option value="biriktirilgan">Biriktirilgan</option>
+                            <option value="jarayonda">Jarayonda</option>
+                            <option value="bajarildi">Bajarildi (Tasdiq kutilmoqda)</option>
+                            <option value="bekor_qilindi">Bekor qilindi</option>
+                        `;
+                        select.value = ticketStatus;
+                        document.getElementById('commentLabel').textContent = "Izoh qo'shish (Ixtiyoriy)";
+                        modal.querySelector('textarea[name="comment"]').required = false;
+                    }
+                }
+            });
+        });
+    });
+</script>
+{% endblock %}

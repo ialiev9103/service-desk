@@ -1,0 +1,159 @@
+{% extends 'base.html' %}
+
+{% block title %}Boshqaruv Paneli - Elektron Ish Yuritish{% endblock %}
+
+{% block extra_head %}
+<!-- Chart.js CDN for interactive graphs -->
+<script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+{% endblock %}
+
+{% block content %}
+<div class="header-bar">
+    <div class="page-title">
+        <h1>Boshqaruv Paneli</h1>
+        <p>Tizimdagi umumiy holat va asosiy ko'rsatkichlar tahlili</p>
+    </div>
+    <div style="font-size: 14px; color: var(--text-secondary); background: var(--bg-card); padding: 10px 16px; border-radius: 8px; border: 1px solid var(--border-color);">
+        Sana: <strong style="color: #fff;">{{ now.strftime('%d.%m.%Y') }}</strong>
+    </div>
+</div>
+
+<!-- Stats cards grid -->
+<div class="stats-grid">
+    <div class="stat-card" style="--card-color: var(--info);">
+        <div class="stat-title">Jami Zayavkalar</div>
+        <div class="stat-value">{{ total_tickets }}</div>
+        <div class="stat-desc">Tizim ishga tushganidan beri</div>
+    </div>
+    
+    <div class="stat-card" style="--card-color: var(--success);">
+        <div class="stat-title">Bajarilgan Ishlar</div>
+        <div class="stat-value">{{ completed_tickets }}</div>
+        <div class="stat-desc">Muvaffaqiyatli yakunlandi</div>
+    </div>
+    
+    <div class="stat-card" style="--card-color: var(--warning);">
+        <div class="stat-title">Faol Zayavkalar</div>
+        <div class="stat-value">{{ pending_tickets }}</div>
+        <div class="stat-desc">Ijro etilishi kutilmoqda</div>
+    </div>
+    
+    <div class="stat-card" style="--card-color: var(--danger);">
+        <div class="stat-title">Kechikkan Ishlar</div>
+        <div class="stat-value">{{ overdue_count }}</div>
+        <div class="stat-desc" style="color: var(--danger); font-weight: 500;">Muddatdan o'tib ketgan (5+ kun)</div>
+    </div>
+    
+    {% if session.get('role') in ['admin', 'manager', 'warehouse'] %}
+    <div class="stat-card" style="--card-color: #e2e8f0;">
+        <div class="stat-title">Sklad Ogohlantirishi</div>
+        <div class="stat-value {% if low_stock_items > 0 %}low-stock-warning{% endif %}">
+            {{ low_stock_items }}
+        </div>
+        <div class="stat-desc">Qoldig'i kam tovarlar soni</div>
+    </div>
+    {% endif %}
+</div>
+
+<!-- Layout grids -->
+<div class="dashboard-grid">
+    <!-- Recent Tickets -->
+    <div class="glass-card">
+        <div class="glass-card-title">
+            <span>Oxirgi Zayavkalar (Faollik)</span>
+            <a href="{{ url_for('tickets') }}" class="btn btn-secondary btn-sm">Barchasini ko'rish</a>
+        </div>
+        
+        <div class="table-responsive">
+            <table>
+                <thead>
+                    <tr>
+                        <th>Texnika nomi</th>
+                        <th>Nozozlik sanasi</th>
+                        <th>Muammo tavsifi</th>
+                        <th>Holati</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for ticket in recent_tickets %}
+                    <tr>
+                        <td style="font-weight: 600;">{{ ticket.equipment_name }}</td>
+                        <td style="color: var(--text-secondary);">{{ ticket.issue_date.strftime('%d.%m.%Y') }}</td>
+                        <td style="max-width: 300px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;">
+                            {{ ticket.description }}
+                        </td>
+                        <td>
+                            <span class="badge badge-{{ ticket.status }}">{{ ticket.status }}</span>
+                            {% if ticket.is_overdue() %}
+                            <span class="overdue-badge-marker" title="Ijrosi 5 kundan oshdi!">Kechikkan</span>
+                            {% endif %}
+                        </td>
+                    </tr>
+                    {% else %}
+                    <tr>
+                        <td colspan="4" style="text-align: center; color: var(--text-secondary); padding: 30px;">
+                            Hozircha zayavkalar yo'q.
+                        </td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    </div>
+
+    <!-- Charts / Quick Summary -->
+    <div class="glass-card" style="display: flex; flex-direction: column; justify-content: space-between;">
+        <div>
+            <div class="glass-card-title">Zayavkalar Diagrammasi</div>
+            <div style="max-height: 250px; display: flex; justify-content: center; margin: 15px 0;">
+                <canvas id="ticketsChart" style="max-width: 220px; max-height: 220px;"></canvas>
+            </div>
+        </div>
+        
+        <div style="border-top: 1px solid var(--border-color); padding-top: 15px; margin-top: 15px;">
+            <div style="display: flex; justify-content: space-between; font-size: 13px; color: var(--text-secondary); margin-bottom: 8px;">
+                <span>Tizim holati:</span>
+                <span style="color: var(--success); font-weight: 600;">Ishchi holatda</span>
+            </div>
+            <div style="display: flex; justify-content: space-between; font-size: 13px; color: var(--text-secondary);">
+                <span>Faol Xodimlar:</span>
+                <span style="color: #fff; font-weight: 600;">5 nafar mas'ul</span>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+    // Initialize Chart.js ticket diagram
+    const ctx = document.getElementById('ticketsChart').getContext('2d');
+    const ticketsChart = new Chart(ctx, {
+        type: 'doughnut',
+        data: {
+            labels: ['Bajarilgan', 'Kutilayotgan'],
+            datasets: [{
+                data: [{{ completed_tickets }}, {{ pending_tickets }}],
+                backgroundColor: ['#34d399', '#fbbf24'],
+                borderColor: ['rgba(30, 41, 59, 1)', 'rgba(30, 41, 59, 1)'],
+                borderWidth: 2
+            }]
+        },
+        options: {
+            responsive: true,
+            maintainAspectRatio: false,
+            plugins: {
+                legend: {
+                    position: 'bottom',
+                    labels: {
+                        color: '#94a3b8',
+                        font: {
+                            family: 'Outfit'
+                        }
+                    }
+                }
+            }
+        }
+    });
+</script>
+{% endblock %}

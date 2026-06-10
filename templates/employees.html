@@ -1,0 +1,369 @@
+{% extends 'base.html' %}
+
+{% block title %}Xodimlar va Maxsus Kiyimlar - Elektron Ish Yuritish{% endblock %}
+
+{% block content %}
+<div class="header-bar">
+    <div class="page-title">
+        <h1>Xodimlar Ma'lumotlari & Specoodejda Hisobi</h1>
+        <p>IT bo'limi xodimlari shaxsiy ma'lumotlari, maxsus kiyim-bosh taqsimoti jurnali va xavfsizlik yo'riqnomalari</p>
+    </div>
+    
+    <div style="display: flex; gap: 10px;">
+        <button class="btn btn-primary" data-toggle="modal" data-target="#addEmployeeModal">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+                <line x1="12" y1="5" x2="12" y2="19"></line>
+                <line x1="5" y1="12" x2="19" y2="12"></line>
+            </svg>
+            Yangi Xodim Qo'shish
+        </button>
+        
+        <button class="btn btn-secondary" style="background: rgba(129, 140, 248, 0.1); border-color: rgba(129, 140, 248, 0.2); color: var(--info);" data-toggle="modal" data-target="#safetyModal">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"></path>
+            </svg>
+            Yo'riqnomani Kiritish
+        </button>
+    </div>
+</div>
+
+<!-- Search box -->
+<div class="glass-card" style="padding: 18px 24px; margin-bottom: 25px;">
+    <div class="filter-bar">
+        <form action="{{ url_for('employees') }}" method="GET" style="display: flex; width: 100%;">
+            <div class="search-input-wrapper">
+                <input type="text" name="search" class="form-control" placeholder="Xodim ismi bo'yicha qidirish..." value="{{ search }}">
+            </div>
+            <button type="submit" class="btn btn-secondary">Qidirish</button>
+            {% if search %}
+            <a href="{{ url_for('employees') }}" class="btn btn-secondary" style="background: rgba(248, 113, 113, 0.1); color: var(--danger); border-color: rgba(248, 113, 113, 0.2);">
+                Tozalash
+            </a>
+            {% endif %}
+        </form>
+    </div>
+</div>
+
+<!-- Tabs -->
+<div class="tabs-header">
+    <button class="tab-btn active" data-tab="employeesTab">Xodimlar & Specoodejda Hisobi</button>
+    <button class="tab-btn" data-tab="safetyTab">Yo'riqnomadan O'tganlar</button>
+</div>
+
+<!-- Tab 1: Employees and Clothing -->
+<div class="tab-content active" id="employeesTab">
+    <div class="glass-card">
+        <div class="table-responsive">
+            <table>
+                <thead>
+                    <tr>
+                        <th>Xodim F.I.SH. / Lavozimi</th>
+                        <th>Shaxsiy ma'lumotlar</th>
+                        <th>Qishki Kiyim (3 yil)</th>
+                        <th>Maxsus Ustbosh (1 yil)</th>
+                        <th>Oyaq kiyimi (1 yil)</th>
+                        <th style="text-align: right;">Amallar</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for emp in employees %}
+                    <tr>
+                        <td style="vertical-align: top;">
+                            <div style="font-weight: 600; font-size: 15px; color: #fff;">{{ emp.full_name }}</div>
+                            <div style="font-size: 12px; color: var(--primary); margin-top: 4px;">{{ emp.position }}</div>
+                        </td>
+                        <td style="font-size: 13px; vertical-align: top; line-height: 1.4;">
+                            <div>Tug'ilgan kuni: <strong style="color: #fff;">{{ emp.birth_date.strftime('%d.%m.%Y') }}</strong></div>
+                            <div>Ishga kirgan: <strong>{{ emp.hiring_date.strftime('%d.%m.%Y') }}</strong></div>
+                            <div>Bo'limga o'tgan: <strong>{{ emp.transfer_date.strftime('%d.%m.%Y') }}</strong></div>
+                        </td>
+                        
+                        <!-- Winter Clothing -->
+                        <td style="vertical-align: top; font-size: 13px;">
+                            {% if emp.winter_clothing_date %}
+                                <div>O'lchami: <strong>{{ emp.winter_clothing_size }}</strong></div>
+                                <div style="font-size: 11px; color: var(--text-secondary);">Berilgan: {{ emp.winter_clothing_date.strftime('%d.%m.%Y') }}</div>
+                                {% set info = emp.get_expiry_info()[0] %}
+                                {% if info.is_expired %}
+                                    <span class="badge badge-bekor_qilindi" style="margin-top: 4px; font-size: 10px;">Muddati tugagan!</span>
+                                {% elif info.is_near %}
+                                    <span class="badge badge-jarayonda low-stock-warning" style="margin-top: 4px; font-size: 10px;">{{ info.days_left }} kun qoldi!</span>
+                                {% else %}
+                                    <div style="font-size: 11px; color: var(--success); margin-top: 4px;">Faol ({{ info.days_left }} kun bor)</div>
+                                {% endif %}
+                            {% else %}
+                                <span style="color: var(--text-secondary);">Berilmagan</span>
+                            {% endif %}
+                        </td>
+                        
+                        <!-- Special Uniform -->
+                        <td style="vertical-align: top; font-size: 13px;">
+                            {% if emp.special_clothing_date %}
+                                <div>O'lchami: <strong>{{ emp.special_clothing_size }}</strong></div>
+                                <div style="font-size: 11px; color: var(--text-secondary);">Berilgan: {{ emp.special_clothing_date.strftime('%d.%m.%Y') }}</div>
+                                {% set info = emp.get_expiry_info()[1] %}
+                                {% if info.is_expired %}
+                                    <span class="badge badge-bekor_qilindi" style="margin-top: 4px; font-size: 10px;">Muddati tugagan!</span>
+                                {% elif info.is_near %}
+                                    <span class="badge badge-jarayonda low-stock-warning" style="margin-top: 4px; font-size: 10px;">{{ info.days_left }} kun qoldi!</span>
+                                {% else %}
+                                    <div style="font-size: 11px; color: var(--success); margin-top: 4px;">Faol ({{ info.days_left }} kun bor)</div>
+                                {% endif %}
+                            {% else %}
+                                <span style="color: var(--text-secondary);">Berilmagan</span>
+                            {% endif %}
+                        </td>
+                        
+                        <!-- Shoes -->
+                        <td style="vertical-align: top; font-size: 13px;">
+                            {% if emp.shoes_date %}
+                                <div>O'lchami: <strong>{{ emp.shoes_size }}</strong></div>
+                                <div style="font-size: 11px; color: var(--text-secondary);">Berilgan: {{ emp.shoes_date.strftime('%d.%m.%Y') }}</div>
+                                {% set info = emp.get_expiry_info()[2] %}
+                                {% if info.is_expired %}
+                                    <span class="badge badge-bekor_qilindi" style="margin-top: 4px; font-size: 10px;">Muddati tugagan!</span>
+                                {% elif info.is_near %}
+                                    <span class="badge badge-jarayonda low-stock-warning" style="margin-top: 4px; font-size: 10px;">{{ info.days_left }} kun qoldi!</span>
+                                {% else %}
+                                    <div style="font-size: 11px; color: var(--success); margin-top: 4px;">Faol ({{ info.days_left }} kun bor)</div>
+                                {% endif %}
+                            {% else %}
+                                <span style="color: var(--text-secondary);">Berilmagan</span>
+                            {% endif %}
+                        </td>
+                        
+                        <td style="vertical-align: top; text-align: right;">
+                            <button class="btn btn-secondary btn-sm" data-toggle="modal" data-target="#editClothingModal" data-asset-id="{{ emp.id }}" data-asset-name="{{ emp.full_name }}"
+                                    data-w-sz="{{ emp.winter_clothing_size or '' }}"
+                                    data-w-dt="{{ emp.winter_clothing_date.strftime('%Y-%m-%d') if emp.winter_clothing_date else '' }}"
+                                    data-s-sz="{{ emp.special_clothing_size or '' }}"
+                                    data-s-dt="{{ emp.special_clothing_date.strftime('%Y-%m-%d') if emp.special_clothing_date else '' }}"
+                                    data-sh-sz="{{ emp.shoes_size or '' }}"
+                                    data-sh-dt="{{ emp.shoes_date.strftime('%Y-%m-%d') if emp.shoes_date else '' }}">
+                                Kiyim yangilash
+                            </button>
+                        </td>
+                    </tr>
+                    {% else %}
+                    <tr>
+                        <td colspan="6" style="text-align: center; color: var(--text-secondary); padding: 40px;">
+                            Xodimlar topilmadi.
+                        </td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    </div>
+</div>
+
+<!-- Tab 2: Safety instructions -->
+<div class="tab-content" id="safetyTab">
+    <div class="glass-card">
+        <div class="table-responsive">
+            <table>
+                <thead>
+                    <tr>
+                        <th>Xodim</th>
+                        <th>Yo'riqnoma Mavzusi</th>
+                        <th>O'tish Sanasi</th>
+                        <th>Natija</th>
+                        <th>Yo'riqchi (Mas'ul)</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for inst in instructions %}
+                    <tr>
+                        <td style="font-weight: 600;">{{ inst.employee_name }}</td>
+                        <td>{{ inst.topic }}</td>
+                        <td style="color: var(--text-secondary);">{{ inst.training_date.strftime('%d.%m.%Y') }}</td>
+                        <td>
+                            <span class="badge {% if inst.result in ['o’tdi', 'o\'tdi', 'otdi'] %}badge-bajarildi{% else %}badge-bekor_qilindi{% endif %}">
+                                {{ inst.result }}
+                            </span>
+                        </td>
+                        <td style="color: var(--info); font-size: 13px;">{{ inst.instructor_name }}</td>
+                    </tr>
+                    {% else %}
+                    <tr>
+                        <td colspan="5" style="text-align: center; color: var(--text-secondary); padding: 40px;">
+                            Yo'riqnomadan o'tganlar ro'yxati bo'sh.
+                        </td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    </div>
+</div>
+
+<!-- MODALS -->
+
+<!-- 1. Add Employee Modal -->
+<div class="modal-backdrop" id="addEmployeeModal">
+    <div class="modal-content" style="max-width: 700px;">
+        <button class="modal-close" data-close="modal">×</button>
+        <h2 style="margin-bottom: 20px;">Yangi xodim qo'shish</h2>
+        <form action="{{ url_for('employees') }}" method="POST">
+            <input type="hidden" name="_csrf_token" value="{{ csrf_token() }}">
+            <input type="hidden" name="action" value="add_employee">
+            
+            <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 15px;">
+                <div class="form-group">
+                    <label class="form-label">To'liq ismi (F.I.SH)</label>
+                    <input type="text" name="full_name" class="form-control" placeholder="Masalan: Nazarov Elyor" required>
+                </div>
+                
+                <div class="form-group">
+                    <label class="form-label">Tug'ilgan sanasi</label>
+                    <input type="date" name="birth_date" class="form-control" required>
+                </div>
+            </div>
+            
+            <div style="display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 12px;">
+                <div class="form-group">
+                    <label class="form-label">Lavozimi</label>
+                    <input type="text" name="position" class="form-control" placeholder="Lavozimi" required>
+                </div>
+                <div class="form-group">
+                    <label class="form-label">Ishga kirgan sanasi</label>
+                    <input type="date" name="hiring_date" class="form-control" required>
+                </div>
+                <div class="form-group">
+                    <label class="form-label">Bo'limga o'tgan sanasi</label>
+                    <input type="date" name="transfer_date" class="form-control" required>
+                </div>
+            </div>
+
+            <h3 style="color: var(--primary); margin: 15px 0 10px 0; border-bottom: 1px solid var(--border-color); padding-bottom: 5px;">Maxsus kiyim va poyabzal o'lchamlari</h3>
+            
+            <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 15px; background: rgba(0,0,0,0.1); padding: 12px; border-radius: 8px; margin-bottom: 12px;">
+                <div class="form-group" style="margin-bottom: 0;">
+                    <label class="form-label">Qishki kiyim o'lchami</label>
+                    <input type="text" name="winter_clothing_size" class="form-control" placeholder="Masalan: 50/4">
+                </div>
+                <div class="form-group" style="margin-bottom: 0;">
+                    <label class="form-label">Qishki kiyim berilgan sana</label>
+                    <input type="date" name="winter_clothing_date" class="form-control">
+                </div>
+            </div>
+
+            <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 15px; background: rgba(0,0,0,0.1); padding: 12px; border-radius: 8px; margin-bottom: 12px;">
+                <div class="form-group" style="margin-bottom: 0;">
+                    <label class="form-label">Maxsus ustbosh kiyimi o'lchami</label>
+                    <input type="text" name="special_clothing_size" class="form-control" placeholder="Masalan: L, XL">
+                </div>
+                <div class="form-group" style="margin-bottom: 0;">
+                    <label class="form-label">Maxsus ustbosh berilgan sana</label>
+                    <input type="date" name="special_clothing_date" class="form-control">
+                </div>
+            </div>
+
+            <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 15px; background: rgba(0,0,0,0.1); padding: 12px; border-radius: 8px; margin-bottom: 12px;">
+                <div class="form-group" style="margin-bottom: 0;">
+                    <label class="form-label">Oyaq kiyimi o'lchami</label>
+                    <input type="text" name="shoes_size" class="form-control" placeholder="Masalan: 42">
+                </div>
+                <div class="form-group" style="margin-bottom: 0;">
+                    <label class="form-label">Oyaq kiyimi berilgan sana</label>
+                    <input type="date" name="shoes_date" class="form-control">
+                </div>
+            </div>
+            
+            <div style="display: flex; gap: 10px; justify-content: flex-end; margin-top: 20px;">
+                <button type="button" class="btn btn-secondary" data-close="modal">Bekor qilish</button>
+                <button type="submit" class="btn btn-primary">Saqlash</button>
+            </div>
+        </form>
+    </div>
+</div>
+
+<!-- 2. Edit Clothing Modal -->
+<div class="modal-backdrop" id="editClothingModal">
+    <div class="modal-content">
+        <button class="modal-close" data-close="modal">×</button>
+        <h2 style="margin-bottom: 10px;">Maxsus kiyimlarni yangilash</h2>
+        <p style="color: var(--text-secondary); margin-bottom: 20px; font-size: 14px;">
+            Xodim: <strong class="modal-asset-name" style="color: #fff;"></strong>
+        </p>
+        
+        <form action="{{ url_for('employees') }}" method="POST">
+            <input type="hidden" name="_csrf_token" value="{{ csrf_token() }}">
+            <input type="hidden" name="action" value="update_employee_clothing">
+            <input type="hidden" name="employee_id">
+            
+            <div class="form-group">
+                <label class="form-label">Qishki kiyim o'lchami</label>
+                <input type="text" name="winter_clothing_size" class="form-control" id="wSize">
+            </div>
+            <div class="form-group">
+                <label class="form-label">Qishki kiyim topshirilgan sana</label>
+                <input type="date" name="winter_clothing_date" class="form-control" id="wDate">
+            </div>
+
+            <div class="form-group">
+                <label class="form-label">Maxsus ustbosh o'lchami</label>
+                <input type="text" name="special_clothing_size" class="form-control" id="sSize">
+            </div>
+            <div class="form-group">
+                <label class="form-label">Maxsus ustbosh topshirilgan sana</label>
+                <input type="date" name="special_clothing_date" class="form-control" id="sDate">
+            </div>
+
+            <div class="form-group">
+                <label class="form-label">Oyaq kiyimi o'lchami</label>
+                <input type="text" name="shoes_size" class="form-control" id="shSize">
+            </div>
+            <div class="form-group">
+                <label class="form-label">Oyaq kiyimi topshirilgan sana</label>
+                <input type="date" name="shoes_date" class="form-control" id="shDate">
+            </div>
+            
+            <div style="display: flex; gap: 10px; justify-content: flex-end; margin-top: 20px;">
+                <button type="button" class="btn btn-secondary" data-close="modal">Yopish</button>
+                <button type="submit" class="btn btn-success">Saqlash</button>
+            </div>
+        </form>
+    </div>
+</div>
+
+<!-- 3. Record Safety Instruction Modal -->
+<div class="modal-backdrop" id="safetyModal">
+    <div class="modal-content">
+        <button class="modal-close" data-close="modal">×</button>
+        <h2 style="margin-bottom: 20px;">Xavfsizlik yo'riqnomasi kiritish (Jurnal)</h2>
+        <form action="{{ url_for('employees') }}" method="POST">
+            <input type="hidden" name="_csrf_token" value="{{ csrf_token() }}">
+            <input type="hidden" name="action" value="safety_instruction">
+            
+            <div class="form-group">
+                <label class="form-label">Xodim ismi va familiyasi</label>
+                <input type="text" name="employee_name" class="form-control" placeholder="Masalan: Rustamov Jamshid" required>
+            </div>
+            
+            <div class="form-group">
+                <label class="form-label">Yo'riqnoma mavzusi (Turi)</label>
+                <input type="text" name="topic" class="form-control" placeholder="Masalan: Elektr jihozlari va balandlikda ishlash qoidalari" required>
+            </div>
+            
+            <div class="form-group">
+                <label class="form-label">Sana</label>
+                <input type="date" name="training_date" class="form-control" value="{{ now.strftime('%Y-%m-%d') }}" required>
+            </div>
+            
+            <div class="form-group">
+                <label class="form-label">Natija (Tekshiruv)</label>
+                <select name="result" required>
+                    <option value="o’tdi">O'tdi (Sertifikatlandi)</option>
+                    <option value="o’tmadi">O'tmadi (Qayta o'tishi kerak)</option>
+                </select>
+            </div>
+            
+            <div style="display: flex; gap: 10px; justify-content: flex-end; margin-top: 20px;">
+                <button type="button" class="btn btn-secondary" data-close="modal">Bekor qilish</button>
+                <button type="submit" class="btn btn-primary">Saqlash</button>
+            </div>
+        </form>
+    </div>
+</div>
+{% endblock %}

@@ -1,0 +1,231 @@
+{% extends 'base.html' %}
+
+{% block title %}Sklad (Ombor) - Elektron Ish Yuritish{% endblock %}
+
+{% block content %}
+<div class="header-bar">
+    <div class="page-title">
+        <h1>Sklad (Ehtiyot qismlar va uskunalar ombori)</h1>
+        <p>Tarmq qurilmalari, kompyuter butlovchi qismlari va maxsus kiyimlar hisobi</p>
+    </div>
+    
+    {% if session.get('role') in ['admin', 'warehouse'] %}
+    <button class="btn btn-primary" data-toggle="modal" data-target="#addItemModal">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+            <line x1="12" y1="5" x2="12" y2="19"></line>
+            <line x1="5" y1="12" x2="19" y2="12"></line>
+        </svg>
+        Yangi Mahsulot Qo'shish
+    </button>
+    {% endif %}
+</div>
+
+<!-- Search and filters -->
+<div class="glass-card" style="padding: 18px 24px; margin-bottom: 25px;">
+    <div class="filter-bar">
+        <form action="{{ url_for('warehouse') }}" method="GET">
+            <div class="search-input-wrapper">
+                <input type="text" name="search" class="form-control" placeholder="Nomi yoki kodi (SKU) bo'yicha qidirish..." value="{{ search }}">
+            </div>
+            
+            <div style="min-width: 160px;">
+                <select name="category" onchange="this.form.submit()">
+                    <option value="">Barcha kategoriyalar</option>
+                    {% for cat in categories %}
+                    <option value="{{ cat }}" {% if category_filter == cat %}selected{% endif %}>{{ cat }}</option>
+                    {% endfor %}
+                </select>
+            </div>
+            
+            <button type="submit" class="btn btn-secondary">Qidirish</button>
+            {% if search or category_filter %}
+            <a href="{{ url_for('warehouse') }}" class="btn btn-secondary" style="background: rgba(248, 113, 113, 0.1); color: var(--danger); border-color: rgba(248, 113, 113, 0.2);">
+                Tozalash
+            </a>
+            {% endif %}
+        </form>
+    </div>
+</div>
+
+<div class="dashboard-grid">
+    <!-- Stock Balances Table -->
+    <div class="glass-card">
+        <div class="glass-card-title">Mavjud Qoldiqlar</div>
+        <div class="table-responsive">
+            <table id="warehouseItemsTable">
+                <thead>
+                    <tr>
+                        <th>Nomi</th>
+                        <th>Kod (SKU)</th>
+                        <th>Kategoriya</th>
+                        <th>Qoldiq</th>
+                        <th>Min. Qoldiq</th>
+                        <th style="text-align: right;">Amallar</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for item in items %}
+                    <tr>
+                        <td style="font-weight: 600;">{{ item.name }}</td>
+                        <td style="font-family: monospace; color: var(--info);">{{ item.sku }}</td>
+                        <td>{{ item.category }}</td>
+                        <td>
+                            <span style="font-size: 15px; font-weight: bold; color: #fff;">{{ item.quantity }}</span> {{ item.unit }}
+                            {% if item.quantity <= item.min_quantity %}
+                            <div class="low-stock-warning" style="font-size: 11px; margin-top: 4px;">
+                                ⚠️ Kam qoldi!
+                            </div>
+                            {% endif %}
+                        </td>
+                        <td style="color: var(--text-secondary);">{{ item.min_quantity }} {{ item.unit }}</td>
+                        <td style="text-align: right;">
+                            {% if session.get('role') in ['admin', 'warehouse'] %}
+                            <button class="btn btn-secondary btn-sm" data-toggle="modal" data-target="#transactionModal" data-item-id="{{ item.id }}" data-item-name="{{ item.name }}">
+                                Kirim / Chiqim
+                            </button>
+                            {% else %}
+                            <span style="font-size: 12px; color: var(--text-secondary);">Faqat o'qish</span>
+                            {% endif %}
+                        </td>
+                    </tr>
+                    {% else %}
+                    <tr>
+                        <td colspan="6" style="text-align: center; color: var(--text-secondary); padding: 40px;">
+                            Mahsulotlar topilmadi.
+                        </td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    </div>
+
+    <!-- Recent Transactions Log -->
+    <div class="glass-card">
+        <div class="glass-card-title">Oxirgi Tranzaksiyalar</div>
+        <div style="max-height: 480px; overflow-y: auto; padding-right: 5px;">
+            {% for tx in transactions %}
+            <div style="background: rgba(15, 23, 42, 0.4); border: 1px solid var(--border-color); border-radius: 8px; padding: 12px; margin-bottom: 12px; font-size: 13px;">
+                <div style="display: flex; justify-content: space-between; margin-bottom: 6px;">
+                    <strong style="color: #fff;">{{ tx.item.name }}</strong>
+                    <span class="badge {% if tx.type == 'kirim' %}badge-bajarildi{% else %}badge-bekor_qilindi{% endif %}">
+                        {{ tx.type }}
+                    </span>
+                </div>
+                <div style="display: flex; justify-content: space-between; margin-bottom: 6px; font-size: 12px; color: var(--text-secondary);">
+                    <span>Miqdori: <strong>{{ tx.quantity }} {{ tx.item.unit }}</strong></span>
+                    <span>Sana: {{ tx.date.strftime('%d.%m.%Y %H:%M') }}</span>
+                </div>
+                <div style="color: var(--text-secondary); line-height: 1.3; font-style: italic; border-top: 1px solid rgba(255,255,255,0.03); padding-top: 6px; margin-top: 6px;">
+                    Sabab: {{ tx.description or 'Kiritilmagan' }}
+                </div>
+                <div style="font-size: 10px; color: var(--info); margin-top: 4px; text-align: right;">
+                    Mas'ul: {{ tx.user.full_name }}
+                </div>
+            </div>
+            {% else %}
+            <div style="text-align: center; color: var(--text-secondary); padding: 30px;">
+                Hozircha sklad harakati yo'q.
+            </div>
+            {% endfor %}
+        </div>
+    </div>
+</div>
+
+<!-- MODALS -->
+
+<!-- 1. Add Product Modal -->
+<div class="modal-backdrop" id="addItemModal">
+    <div class="modal-content">
+        <button class="modal-close" data-close="modal">×</button>
+        <h2 style="margin-bottom: 20px;">Yangi mahsulot yaratish</h2>
+        <form action="{{ url_for('warehouse') }}" method="POST">
+            <input type="hidden" name="_csrf_token" value="{{ csrf_token() }}">
+            <input type="hidden" name="action" value="add_item">
+            
+            <div class="form-group">
+                <label class="form-label">Mahsulot Nomi</label>
+                <input type="text" name="name" class="form-control" placeholder="Masalan: SSD Kingston 480GB, Monoblok HP" required>
+            </div>
+            
+            <div class="form-group">
+                <label class="form-label">Kodi (SKU / Artikul)</label>
+                <input type="text" name="sku" class="form-control" placeholder="Masalan: SSD-KG-480" required>
+            </div>
+            
+            <div class="form-group">
+                <label class="form-label">Kategoriya</label>
+                <select name="category" required>
+                    <option value="Zapchast">Zapchast (Butlovchi qismlar)</option>
+                    <option value="Uskuna">Uskuna (Printer, Router, Kompyuter)</option>
+                    <option value="Kabel">Kabel va tarmoq materiallari</option>
+                    <option value="Specoodejda">Specoodejda (Maxsus kiyimlar)</option>
+                    <option value="Boshqa">Boshqa asboblar</option>
+                </select>
+            </div>
+            
+            <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 15px;">
+                <div class="form-group">
+                    <label class="form-label">O'lchov birligi</label>
+                    <input type="text" name="unit" class="form-control" placeholder="dona, metr, kg" default="dona" required>
+                </div>
+                
+                <div class="form-group">
+                    <label class="form-label">Minimal qoldiq chegarasi</label>
+                    <input type="number" step="any" name="min_quantity" class="form-control" value="5" required>
+                </div>
+            </div>
+            
+            <div class="form-group">
+                <label class="form-label">Boshlang'ich qoldiq miqdori (Ixtiyoriy)</label>
+                <input type="number" step="any" name="quantity" class="form-control" value="0">
+            </div>
+            
+            <div style="display: flex; gap: 10px; justify-content: flex-end; margin-top: 20px;">
+                <button type="button" class="btn btn-secondary" data-close="modal">Bekor qilish</button>
+                <button type="submit" class="btn btn-primary">Yaratish</button>
+            </div>
+        </form>
+    </div>
+</div>
+
+<!-- 2. Transaction Modal (Kirim/Chiqim) -->
+<div class="modal-backdrop" id="transactionModal">
+    <div class="modal-content">
+        <button class="modal-close" data-close="modal">×</button>
+        <h2 style="margin-bottom: 10px;">Sklad harakati (Kirim / Chiqim)</h2>
+        <p style="color: var(--text-secondary); margin-bottom: 20px; font-size: 14px;">
+            Mahsulot: <strong class="modal-item-name" style="color: #fff;"></strong>
+        </p>
+        
+        <form action="{{ url_for('warehouse') }}" method="POST">
+            <input type="hidden" name="_csrf_token" value="{{ csrf_token() }}">
+            <input type="hidden" name="action" value="transaction">
+            <input type="hidden" name="item_id">
+            
+            <div class="form-group">
+                <label class="form-label">Harakat Turi</label>
+                <select name="type" required>
+                    <option value="kirim">Kirim (Skladga mahsulot qabul qilish)</option>
+                    <option value="chiqim">Chiqim (Skladdan foydalanish uchun berish)</option>
+                </select>
+            </div>
+            
+            <div class="form-group">
+                <label class="form-label">Miqdori</label>
+                <input type="number" step="any" name="quantity" class="form-control" min="0.01" required>
+            </div>
+            
+            <div class="form-group">
+                <label class="form-label">Tranzaksiya sababi / Izoh</label>
+                <textarea name="description" rows="3" class="form-control" placeholder="Masalan: Buxgalteriyaga zayavka #12 bo'yicha berildi, yoki yangi xaridlar" required></textarea>
+            </div>
+            
+            <div style="display: flex; gap: 10px; justify-content: flex-end; margin-top: 20px;">
+                <button type="button" class="btn btn-secondary" data-close="modal">Bekor qilish</button>
+                <button type="submit" class="btn btn-success">Saqlash</button>
+            </div>
+        </form>
+    </div>
+</div>
+{% endblock %}
